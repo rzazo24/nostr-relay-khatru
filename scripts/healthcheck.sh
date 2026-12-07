@@ -22,6 +22,10 @@
 #                     /ruta/a/hivescope-bunker status). Si falla o dice LOCKED en ALERT_THRESHOLD chequeos seguidos, se avisa a
 #                     PING_FAIL_URL con el motivo en vez de mandar el "todo bien": tras un reinicio el bunker arranca bloqueado y
 #                     nada firma hasta desbloquearlo a mano. Al bunker no se le reinicia nunca (lo dejaría bloqueado otra vez).
+#   LOCAL_ADDR        (default: 127.0.0.1) dirección en ESTA máquina donde escucha Caddy. El chequeo va ahí directamente
+#                     (curl --resolve), con el nombre y el certificado públicos pero sin preguntar al DNS: si falla el DNS del
+#                     servidor (2026-12-07: el resolvedor dejó de contestar 20 minutos) el relé no se da por caído ni se reinicia
+#                     para nada. Que el nombre no se resuelva se apunta aparte en el log. Vacía = como antes, por el DNS.
 #   STATE_DIR, LOG_FILE, COMPOSE_DIR, RESTART_CMD (default: "docker compose restart")
 
 set -uo pipefail
@@ -37,6 +41,8 @@ RESTART_CMD="${RESTART_CMD:-docker compose restart}"
 PING_URL="${PING_URL:-}"
 PING_FAIL_URL="${PING_FAIL_URL:-}"
 BUNKER_STATUS_CMD="${BUNKER_STATUS_CMD:-}"
+LOCAL_ADDR="${LOCAL_ADDR-127.0.0.1}"
+RELAY_HOST="$(echo "$RELAY_URL" | sed -E 's#^https?://([^/:]+).*#\1#')"
 
 mkdir -p "$STATE_DIR" "$(dirname "$LOG_FILE")"
 
@@ -69,7 +75,16 @@ bunker_ok() {
 
 fails="$(cat "$STATE_DIR/fails" 2>/dev/null || echo 0)"
 
-if curl -fsS -o /dev/null --max-time 10 -H 'Accept: application/nostr+json' "$RELAY_URL" 2>/dev/null; then
+# ¿Sabe este servidor qué IP tiene el relé? Solo se apunta (una vez por racha): con el DNS caído el relé sigue sirviendo a los
+# demás, pero este script no puede avisar al monitor externo, que es lo que haría saltar una alerta.
+if getent hosts "$RELAY_HOST" >/dev/null 2>&1; then
+  [ -f "$STATE_DIR/dns-down" ] && { log "el DNS del servidor vuelve a resolver $RELAY_HOST"; rm -f "$STATE_DIR/dns-down"; }
+else
+  [ -f "$STATE_DIR/dns-down" ] || { log "el DNS del servidor NO resuelve $RELAY_HOST (el relé se comprueba igual, en local)"; touch "$STATE_DIR/dns-down"; }
+fi
+resolve=(); [ -n "$LOCAL_ADDR" ] && resolve=(--resolve "$RELAY_HOST:443:$LOCAL_ADDR")
+
+if curl -fsS -o /dev/null --max-time 10 "${resolve[@]}" -H 'Accept: application/nostr+json' "$RELAY_URL" 2>/dev/null; then
   [ "$fails" -gt 0 ] && log "recuperado tras $fails fallo(s)"
   echo 0 > "$STATE_DIR/fails"
   bfails="$(cat "$STATE_DIR/bunker-fails" 2>/dev/null || echo 0)"

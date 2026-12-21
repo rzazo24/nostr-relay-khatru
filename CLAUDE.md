@@ -232,7 +232,9 @@ only — a test asserts no content/keys/IPs appear.** Frontend: tabs in the acti
 *regular* kinds (`nostr.IsRegularKind`: <10000 except 0 and 3) older than N days, never the owner's events, never
 replaceable/addressable ones (current account state), max 20 000 per pass, paging by `Until` from the oldest seen. It uses the raw
 store (`db.QueryEvents/DeleteEvent`) so the private-kinds filter doesn't hide anything. Logs `retention deleted=…` only when it
-deleted something. `Server.RunRetentionOnce` exists for tests. Production: 180 days. The panel shows `perDay` (events by
+deleted something. `Server.RunRetentionOnce` exists for tests. Production: 180 days. `RELAY_GIFTWRAP_RETENTION_DAYS`
+(production: 30) runs `SweepGiftWraps` in the same pass: kind 1059 only, except those whose `p` is the owner (their author is a
+throw-away key, so the general rule can't recognise them). The panel shows `perDay` (events by
 creation date, last 14 days — *creation* date, not arrival) and the setting.
 
 **Restore / deploy scripts**: `scripts/restore-db.sh` (integrity check → refuses if a container uses the volume → saves

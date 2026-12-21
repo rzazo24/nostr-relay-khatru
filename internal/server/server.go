@@ -220,7 +220,7 @@ func New(cfg config.Config, version string) (*Server, error) {
 	// Retención: borra de vez en cuando los eventos regulares más viejos que RELAY_RETENTION_DAYS.
 	ctx, cancel := context.WithCancel(context.Background())
 	s.stop = cancel
-	go retention.Start(ctx, s.db.QueryEvents, s.db.DeleteEvent, cfg.RetentionDays, cfg.PubKey, time.Hour, s.act.Retention)
+	go retention.Start(ctx, s.db.QueryEvents, s.db.DeleteEvent, cfg.RetentionDays, cfg.GiftWrapRetentionDays, cfg.PubKey, time.Hour, s.act.Retention)
 	// Las salas del chat con historial prometen un plazo: sus mensajes caducados se barren cada 5 minutos (ver policies.NewChatHistory).
 	go retention.StartExpired(ctx, s.db.QueryEvents, s.db.DeleteEvent, []int{policies.ChatHistoryMessageKind, policies.ChatHistoryReactionKind}, 5*time.Minute, s.act.ChatExpired)
 	s.done.Add(1)
@@ -246,6 +246,7 @@ func (s *Server) panelConfig() map[string]any {
 		"privateKinds":        c.PrivateKinds,
 		"allowedKinds":        c.AllowedKinds,
 		"retentionDays":       c.RetentionDays,
+		"giftWrapRetention":   c.GiftWrapRetentionDays,
 		"eventsPerMinute":     c.EventsPerMinute,
 		"eventsBurst":         c.EventsBurst,
 		"reqsPerMinute":       c.ReqsPerMinute,

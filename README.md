@@ -192,7 +192,7 @@ Clients show the NIP-11 `icon`. Put a square image (PNG/JPG/WebP, ~512×512, sma
 
 **Expiring events (NIP-40).** An event whose `expiration` has passed is never served, even before it is deleted. The chat's rooms with history (kinds `4201` message and `4203` reaction, see [nostr-ephemeral-chat](https://github.com/rzazo24/nostr-ephemeral-chat)) are only accepted with an `expiration` at most 7 days ahead, one 32-hex room tag and, for reactions, one message id; their expired events are swept every 5 minutes (`chat-expired deleted=…` in the log), independently of khatru's own hourly sweep.
 
-An open relay accumulates events forever unless you tell it otherwise. `RELAY_RETENTION_DAYS=N` makes a background pass (an hour after start, then hourly, at most 20 000 deletions per pass) delete **regular** events older than `N` days: notes, reactions, reposts, deletion requests, direct messages… It never deletes what describes an account's *current state* (profiles, contact lists, relay lists and other replaceable/addressable kinds — one per account and kind) nor anything published by the owner (`RELAY_PUBKEY`). `0` (the default) keeps everything. Each pass that deletes something logs `retention deleted=… scanned=…`. The control panel shows the setting and a *events per day* chart to judge the growth rate. The production instance uses 180 days.
+An open relay accumulates events forever unless you tell it otherwise. `RELAY_RETENTION_DAYS=N` makes a background pass (an hour after start, then hourly, at most 20 000 deletions per pass) delete **regular** events older than `N` days: notes, reactions, reposts, deletion requests, direct messages… It never deletes what describes an account's *current state* (profiles, contact lists, relay lists and other replaceable/addressable kinds — one per account and kind) nor anything published by the owner (`RELAY_PUBKEY`). `0` (the default) keeps everything. Each pass that deletes something logs `retention deleted=… scanned=…`. The control panel shows the setting and a *events per day* chart to judge the growth rate. `RELAY_GIFTWRAP_RETENTION_DAYS=N` sets a separate, shorter limit for encrypted private messages (kind 1059) not addressed to the owner: they tend to be most of the database's size. The production instance uses 180 days, and 30 for those messages.
 
 ## Restoring a backup
 
@@ -215,6 +215,8 @@ The script checks that the backup decompresses and passes SQLite's `integrity_ch
 - **Backups**: `./scripts/backup-db.sh` makes a consistent copy with `sqlite3 .backup`
   (safe while the relay is writing) into `~/backups/nostr-relay-khatru`, keeping 14
   days. Schedule it with cron yourself, e.g. `17 3 * * * /path/to/scripts/backup-db.sh`.
+- **Configuration**: `./scripts/backup-config.sh` saves what is not in git (`.env`, `sites/*.caddy`, crontab, firewall and the
+  paths listed in `~/.config/backup-config/include.txt`). It refuses if it finds a key inside.
 - **Signer on the same machine (optional)**: with `BUNKER_STATUS_CMD` the check also alerts when a hivescope-bunker is stopped or locked (after a restart it starts locked), without ever restarting it.
 - **Self-heal (optional)**: `./scripts/healthcheck.sh` restarts the containers after
   repeated failures. It is never installed automatically; read its header first.

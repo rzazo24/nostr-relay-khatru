@@ -179,3 +179,39 @@ func TestSweepExpired_DeletesOnlyExpiredChatHistory(t *testing.T) {
 		t.Fatalf("borrados %v (%d), se esperaba %v", s.deleted, res.Deleted, want)
 	}
 }
+
+func TestSweepGiftWraps_DeletesOldWrapsExceptTheOwners(t *testing.T) {
+	to := func(e *nostr.Event, p string) *nostr.Event { e.Tags = nostr.Tags{{"p", p}}; return e }
+	s := &store{events: []*nostr.Event{
+		to(ev("sobre-viejo", 1059, "efimera1", ago(31)), "otro"),
+		to(ev("sobre-reciente", 1059, "efimera2", ago(29)), "otro"),
+		to(ev("sobre-viejo-dueno", 1059, "efimera3", ago(31)), "dueno"),
+		to(ev("nota-vieja", 1, "x", ago(31)), "otro"),
+		to(ev("privado-antiguo", 4, "x", ago(31)), "otro"),
+	}}
+	res, err := SweepGiftWraps(context.Background(), s.Query, s.Delete, now, 30, "dueno")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(s.deleted, []string{"sobre-viejo"}) || res.Deleted != 1 {
+		t.Fatalf("borrados %v (%d)", s.deleted, res.Deleted)
+	}
+	if res, _ := SweepGiftWraps(context.Background(), s.Query, s.Delete, now, 0, ""); res.Deleted != 0 {
+		t.Fatalf("con 0 días no se borra nada: %+v", res)
+	}
+}
+
+func TestSweepGiftWraps_PagesPastTheOwners(t *testing.T) {
+	s := &store{}
+	for i := 0; i < 3*batchSize; i++ {
+		e := ev(time.Duration(i).String(), 1059, "efimera", ago(40)-nostr.Timestamp(i))
+		if i < batchSize {
+			e.Tags = nostr.Tags{{"p", "dueno"}}
+		}
+		s.events = append(s.events, e)
+	}
+	res, err := SweepGiftWraps(context.Background(), s.Query, s.Delete, now, 30, "dueno")
+	if err != nil || res.Deleted != 2*batchSize || len(s.events) != batchSize {
+		t.Fatalf("borró %d, quedan %d, %v", res.Deleted, len(s.events), err)
+	}
+}

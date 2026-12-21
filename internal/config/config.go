@@ -45,6 +45,8 @@ type Config struct {
 	// Retención: los eventos regulares (notas, reacciones, mensajes...) más viejos que estos días se
 	// borran; perfiles, listas y lo del dueño se conservan. 0 = se guarda todo para siempre.
 	RetentionDays int
+	// Plazo aparte, normalmente más corto, para los sobres cifrados (kind 1059) que no van dirigidos al dueño. 0 = el general.
+	GiftWrapRetentionDays int
 
 	// NIP-13: dificultad mínima de prueba de trabajo (bits a cero del id). 0 = desactivado.
 	MinPoW int
@@ -128,6 +130,14 @@ func Load(get func(string) string) (Config, error) {
 			return c, fmt.Errorf("RELAY_RETENTION_DAYS: %q no es un entero entre 0 y 36500 (0 = guardar todo)", v)
 		}
 		c.RetentionDays = n
+	}
+
+	if v := strings.TrimSpace(get("RELAY_GIFTWRAP_RETENTION_DAYS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 0 || n > 36500 {
+			return c, fmt.Errorf("RELAY_GIFTWRAP_RETENTION_DAYS: %q no es un entero entre 0 y 36500 (0 = el plazo general)", v)
+		}
+		c.GiftWrapRetentionDays = n
 	}
 
 	if v := strings.TrimSpace(get("RELAY_MIN_POW")); v != "" {

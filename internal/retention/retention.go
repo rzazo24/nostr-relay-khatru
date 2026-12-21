@@ -86,13 +86,67 @@ func SweepOnce(ctx context.Context, query QueryFunc, del DeleteFunc, now time.Ti
 	return res, nil
 }
 
-// Start hace una pasada poco después de arrancar y luego cada `interval`, hasta que ctx se cancela.
-func Start(ctx context.Context, query QueryFunc, del DeleteFunc, days int, keepPubKey string, interval time.Duration, onSwept func(Result, error)) {
+// GiftWrapKind es el sobre cifrado (NIP-59) de los mensajes privados. Su autor es una clave de un solo uso, así que
+// lo único que dice a quién pertenece es el tag p del destinatario.
+const GiftWrapKind = 1059
+
+// SweepGiftWraps borra, como mucho maxPerSweep, los sobres anteriores a now-days, salvo los dirigidos a keepPubKey (esos
+// siguen el plazo general de SweepOnce). days <= 0 no hace nada.
+func SweepGiftWraps(ctx context.Context, query QueryFunc, del DeleteFunc, now time.Time, days int, keepPubKey string) (Result, error) {
+	var res Result
 	if days <= 0 {
+		return res, nil
+	}
+	until := nostr.Timestamp(now.Add(-time.Duration(days) * 24 * time.Hour).Unix())
+	for res.Deleted < maxPerSweep {
+		ch, err := query(ctx, nostr.Filter{Kinds: []int{GiftWrapKind}, Until: &until, Limit: batchSize})
+		if err != nil {
+			return res, err
+		}
+		var batch []*nostr.Event
+		for ev := range ch {
+			batch = append(batch, ev)
+		}
+		if len(batch) == 0 {
+			return res, nil
+		}
+		oldest := batch[0].CreatedAt
+		for _, ev := range batch {
+			res.Scanned++
+			if ev.CreatedAt < oldest {
+				oldest = ev.CreatedAt
+			}
+			if ev.Kind != GiftWrapKind || (keepPubKey != "" && ev.Tags.ContainsAny("p", []string{keepPubKey})) {
+				continue
+			}
+			if err := del(ctx, ev); err != nil {
+				return res, err
+			}
+			res.Deleted++
+		}
+		if len(batch) < batchSize || oldest == 0 {
+			return res, nil
+		}
+		next := oldest - 1
+		until = next
+	}
+	return res, nil
+}
+
+// Start hace una pasada poco después de arrancar y luego cada `interval`, hasta que ctx se cancela: primero el plazo
+// general (days) y después el de los sobres cifrados (giftWrapDays). Con los dos a 0 no hace nada.
+func Start(ctx context.Context, query QueryFunc, del DeleteFunc, days, giftWrapDays int, keepPubKey string, interval time.Duration, onSwept func(Result, error)) {
+	if days <= 0 && giftWrapDays <= 0 {
 		return
 	}
 	run := func() {
 		res, err := SweepOnce(ctx, query, del, time.Now(), days, keepPubKey)
+		if err == nil {
+			var wraps Result
+			wraps, err = SweepGiftWraps(ctx, query, del, time.Now(), giftWrapDays, keepPubKey)
+			res.Deleted += wraps.Deleted
+			res.Scanned += wraps.Scanned
+		}
 		if onSwept != nil {
 			onSwept(res, err)
 		}

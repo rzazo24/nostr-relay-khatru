@@ -78,6 +78,7 @@ func TestLoad_RejectsInvalidValuesNamingTheVariable(t *testing.T) {
 		"RELAY_PUBKEY":                  {"RELAY_PUBKEY": "corta"},
 		"RELAY_MIN_POW":                 {"RELAY_MIN_POW": "99"},
 		"RELAY_RETENTION_DAYS":          {"RELAY_RETENTION_DAYS": "-5"},
+		"RELAY_GIFTWRAP_RETENTION_DAYS": {"RELAY_GIFTWRAP_RETENTION_DAYS": "x"},
 		"RELAY_AUTH_REQUIRED":           {"RELAY_AUTH_REQUIRED": "quizá"},
 		"RELAY_PRIVATE_KINDS":           {"RELAY_PRIVATE_KINDS": "4,x"},
 	} {

@@ -1,6 +1,6 @@
 module github.com/rzazo24/nostr-relay-khatru
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/fiatjaf/eventstore v0.17.15

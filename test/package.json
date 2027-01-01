@@ -8,7 +8,7 @@
     "test": "node test-relay.mjs"
   },
   "dependencies": {
-    "nostr-tools": "^2.26.1",
+    "nostr-tools": "^2.27.0",
     "ws": "^8.23.1"
   }
 }
